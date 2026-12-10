@@ -14,9 +14,16 @@
 #   Helpdesk    v16.3.0   (v16 line, NOT the default develop branch)
 #   Wiki        v3.7.0    (version-3 line, the v16-compatible Wiki line;
 #                          Wiki has no version-16 branch or v16 tag)
-#   Payments    v16.0.2   (v16 tags now exist; was develop with no tags
-#                          in the v16.61.0 plan. Required by ERPNext
-#                          payment features, and the v16-supported line)
+#   Payments    REMOVED 2026-12-10 (Flow Tool fix, see FLOW-TOOL-FIX-16.63.md):
+#                          was v16.0.2. The live site never had Payments
+#                          installed (old image had no payments, README
+#                          records ERPNext does not require it, and
+#                          ERPNext 16.63.0 pyproject lists no payments
+#                          dependency), and it was the only missing app,
+#                          so create-site installed it BEFORE bench migrate,
+#                          triggering the Flow Tool crash. Removing it
+#                          removes the trigger. It can be installed later,
+#                          after migrate, with bench install-app payments.
 #   Telephony   develop   (no tags; mandatory dependency of Helpdesk,
 #                          must be installed on the site before Helpdesk)
 FROM frappe/erpnext:v16.63.0
@@ -43,15 +50,14 @@ RUN mkdir -p sites \
 
 # Fetch each extra app only if it is not already in the base image, so a
 # rebuild stays idempotent if Frappe later bundles one of them.
-RUN if [ ! -d apps/payments ]; then bench get-app https://github.com/frappe/payments --branch v16.0.2 --skip-assets; fi \
-    && if [ ! -d apps/hrms ]; then bench get-app https://github.com/frappe/hrms --branch v16.60.3 --skip-assets; fi \
+RUN if [ ! -d apps/hrms ]; then bench get-app https://github.com/frappe/hrms --branch v16.60.3 --skip-assets; fi \
     && if [ ! -d apps/telephony ]; then bench get-app https://github.com/frappe/telephony --branch develop --skip-assets; fi \
     && if [ ! -d apps/helpdesk ]; then bench get-app https://github.com/frappe/helpdesk --branch v16.3.0 --skip-assets; fi \
     && if [ ! -d apps/crm ]; then bench get-app https://github.com/frappe/crm --branch v1.92.0 --skip-assets; fi \
     && if [ ! -d apps/wiki ]; then bench get-app https://github.com/frappe/wiki --branch v3.7.0 --skip-assets; fi
 
 RUN ls -1 apps > sites/apps.txt \
-    && bench build --apps payments,hrms,telephony,helpdesk,crm,wiki
+    && bench build --apps hrms,telephony,helpdesk,crm,wiki
 
 # Helpdesk and Wiki desk assets symlinks. Same fix as Dockerfile.fixed:
 # the frontend serves /assets from the container-local assets dir, and the
