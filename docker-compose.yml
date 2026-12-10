@@ -99,6 +99,15 @@ services:
           [ -n "$${SITE_NAME}" ] && rm -rf "sites/$${SITE_NAME}";
           bench new-site "$${SITE_NAME}" --mariadb-user-host-login-scope='%' --admin-password="$${ADMIN_PASSWORD}" --db-root-username=root --db-root-password="$${DB_ROOT_PASSWORD}" --set-default;
         fi;
+        # FLOW-TOOL FIX 2026-12-10: migrate BEFORE installing any missing
+        # app. Flow (introduced in Frappe 16.60) creates its tables
+        # (tabFlow Tool, etc.) only during bench migrate. Installing an
+        # app first runs Frappe's after_app_install hooks, including
+        # frappe.flow.assistant.sync_assistant_skills, which queries
+        # tabFlow Tool before it exists on a pre-Flow site and crashes
+        # with MySQL 1146, killing the deploy. Migrating first creates
+        # the Flow tables, then the install loop is safe.
+        bench --site "$${SITE_NAME}" migrate;
         for app in payments erpnext hrms telephony helpdesk crm wiki; do
           if grep -qx "$${app}" sites/apps.txt; then
             if ! bench --site "$${SITE_NAME}" list-apps | grep -qx "$${app}"; then
