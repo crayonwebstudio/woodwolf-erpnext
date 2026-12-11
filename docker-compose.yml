@@ -151,13 +151,19 @@ services:
     # already carries the built app files under apps/<app>/<app>/public,
     # it only lacks these symlinks, which is why /helpdesk was blank white
     # (all assets 404) and the Wiki icon was missing with the app blank.
+    # CRM, fix2 (2026-12-12): same pattern, /crm was blank for the same
+    # reason, no assets/crm symlink in the frontend container, even
+    # though the Vite output existed after a backend build. The
+    # Dockerfile now also builds the CRM frontend and symlinks it in
+    # the image; this start-time symlink is the second layer, so a
+    # redeploy or container recreation cannot lose it.
     # Create them at every frontend start so a redeploy or container
     # recreation does not lose them.
     command:
       - sh
       - -c
       - |
-        if [ -d /home/frappe/frappe-bench/apps/helpdesk/helpdesk/public ]; then ln -sfn /home/frappe/frappe-bench/apps/helpdesk/helpdesk/public /home/frappe/frappe-bench/assets/helpdesk; fi; if [ -d /home/frappe/frappe-bench/apps/wiki/wiki/public ]; then ln -sfn /home/frappe/frappe-bench/apps/wiki/wiki/public /home/frappe/frappe-bench/assets/wiki; fi; exec nginx-entrypoint.sh
+        if [ -d /home/frappe/frappe-bench/apps/helpdesk/helpdesk/public ]; then ln -sfn /home/frappe/frappe-bench/apps/helpdesk/helpdesk/public /home/frappe/frappe-bench/assets/helpdesk; fi; if [ -d /home/frappe/frappe-bench/apps/wiki/wiki/public ]; then ln -sfn /home/frappe/frappe-bench/apps/wiki/wiki/public /home/frappe/frappe-bench/assets/wiki; fi; if [ -d /home/frappe/frappe-bench/apps/crm/crm/public ]; then ln -sfn /home/frappe/frappe-bench/apps/crm/crm/public /home/frappe/frappe-bench/assets/crm; fi; exec nginx-entrypoint.sh
     environment:
       BACKEND: "backend:8000"
       SOCKETIO: "websocket:9000"
