@@ -10,7 +10,9 @@
 #                          site's own updater offers v1.92.0, not the
 #                          v16 line. v16.8.0 exists on the new numbering,
 #                          but the site is on the v1 line, so stay on it.
-#                          Verified 2026-12-10: newest v1 tag is v1.92.0)
+#                          Verified 2026-12-10: newest v1 tag is v1.92.0.
+#                          Fix2, 2026-12-12: its Vite frontend is built
+#                          explicitly below, see the CRM frontend note.)
 #   Helpdesk    v16.3.0   (v16 line, NOT the default develop branch)
 #   Wiki        v3.7.0    (version-3 line, the v16-compatible Wiki line;
 #                          Wiki has no version-16 branch or v16 tag)
@@ -59,15 +61,45 @@ RUN if [ ! -d apps/hrms ]; then bench get-app https://github.com/frappe/hrms --b
 RUN ls -1 apps > sites/apps.txt \
     && bench build --apps hrms,telephony,helpdesk,crm,wiki
 
-# Helpdesk and Wiki desk assets symlinks. Same fix as Dockerfile.fixed:
+# CRM frontend, fix2 (2026-12-12): Frappe CRM is a standalone Vite SPA,
+# not a desk bundle. Its root package.json build script is
+# `cd frontend && yarn build`, which runs
+# `vite build --base=/assets/crm/frontend/` and then copies the entry
+# to crm/www/crm.html, with output in crm/public/frontend
+# (frontend/package.json, frontend/vite.config.js, frappe-ui plugin).
+# `bench build --apps ...` above did NOT produce that output in the
+# fix1 image: apps/crm/frontend had src but no built output,
+# sites/assets/crm did not exist and assets.json had no crm entries,
+# so /crm was a blank white page. The same build run live proves the
+# app's own build works: `bench build --app crm` in the backend
+# container on 2026-12-11 built vite in 41s and created
+# sites/assets/crm/frontend/index.html. Build it explicitly here with
+# the app's own script, and fail the image build if the output is
+# missing, so a silent skip can never ship again. get-app was run
+# with --skip-assets, so install the CRM node dependencies first;
+# yarn install also runs the app's postinstall, which installs the
+# frontend dependencies.
+RUN cd apps/crm && yarn install && yarn build \
+    && test -f crm/public/frontend/index.html \
+    && test -f crm/www/crm.html \
+    && ls -lh crm/public/frontend/index.html
+
+# Helpdesk, Wiki and CRM assets symlinks. Same fix as Dockerfile.fixed:
 # the frontend serves /assets from the container-local assets dir, and the
 # symlinks were missing in the first image, so /helpdesk showed a white
 # page and the Wiki icon was missing. Keep them in the image so a fresh
-# deploy needs no manual fix.
+# deploy needs no manual fix. CRM needs the same symlink: without
+# assets/crm -> apps/crm/crm/public, the frontend nginx container has
+# no /assets/crm entry to serve, even when the Vite output exists in
+# the image, and /crm 404s on every frontend asset. The runtime fix
+# on 2026-12-11 proved this: building in the backend alone did not
+# fix /crm until the built frontend was copied into the frontend
+# container and the symlink was created there.
 USER root
 RUN mkdir -p /home/frappe/frappe-bench/assets \
     && ln -sfn /home/frappe/frappe-bench/apps/helpdesk/helpdesk/public /home/frappe/frappe-bench/assets/helpdesk \
-    && ln -sfn /home/frappe/frappe-bench/apps/wiki/wiki/public /home/frappe/frappe-bench/assets/wiki
+    && ln -sfn /home/frappe/frappe-bench/apps/wiki/wiki/public /home/frappe/frappe-bench/assets/wiki \
+    && ln -sfn /home/frappe/frappe-bench/apps/crm/crm/public /home/frappe/frappe-bench/assets/crm
 USER frappe
 
 # Daily backup script, run by the `backup` compose service.
